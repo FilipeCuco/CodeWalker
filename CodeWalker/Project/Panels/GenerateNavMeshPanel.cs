@@ -97,6 +97,30 @@ namespace CodeWalker.Project.Panels
                 startPoints.Add(new Vector3(x, y, z));
             }
 
+            var ladders = new List<YnvLadder>();
+            foreach (var line in LadderEndpointsTextBox.Lines)
+            {
+                if (string.IsNullOrWhiteSpace(line)) continue;
+                var ends = line.Split("->", StringSplitOptions.TrimEntries);
+                if (ends.Length != 2 || !TryParseLadderEnd(ends[0], out var bottom, out var bottomHeading) ||
+                    !TryParseLadderEnd(ends[1], out var top, out var topHeading) || top.Z - bottom.Z < 0.6f ||
+                    bottom.X < min.X || bottom.X > max.X || bottom.Y < min.Y || bottom.Y > max.Y ||
+                    top.X < min.X || top.X > max.X || top.Y < min.Y || top.Y > max.Y)
+                {
+                    UpdateStatus("Enter each ladder from bottom to top as X, Y, Z, heading -> X, Y, Z, heading inside the area.");
+                    return;
+                }
+                ladders.Add(new YnvLadder(bottom, top, bottomHeading, topHeading));
+            }
+            if (startPoints.Count > 0)
+            {
+                foreach (var ladder in ladders)
+                {
+                    startPoints.Add(ladder.Bottom);
+                    startPoints.Add(ladder.Top);
+                }
+            }
+
             // Prepare generation parameters (defaults match R* fwNavGenConfig)
             var genParams = new NavGenParams
             {
@@ -114,7 +138,8 @@ namespace CodeWalker.Project.Panels
                 Max = max,
                 GenParams = genParams,
                 ProjectFolder = GetProjectFolder(),
-                StartPoints = startPoints
+                StartPoints = startPoints,
+                Ladders = ladders
             };
 
             // Start generation
@@ -192,6 +217,16 @@ namespace CodeWalker.Project.Panels
 
         private static bool TryParseFinite(string text, out float value) =>
             FloatUtil.TryParse(text.Trim(), out value) && float.IsFinite(value);
+
+        private static bool TryParseLadderEnd(string text, out Vector3 position, out float heading)
+        {
+            position = Vector3.Zero;
+            heading = 0;
+            var parts = text.Split(',');
+            return parts.Length == 4 && TryParseFinite(parts[0], out position.X) &&
+                TryParseFinite(parts[1], out position.Y) && TryParseFinite(parts[2], out position.Z) &&
+                TryParseFinite(parts[3], out heading) && heading >= 0 && heading < 360;
+        }
 
         private string GetProjectFolder()
         {
@@ -604,6 +639,20 @@ namespace CodeWalker.Project.Panels
                     worker.ReportProgress(-1, "Continuing without stitching - boundary edges will be disconnected");
                 }
 
+                if (token.IsCancellationRequested) { e.Cancel = true; return; }
+                worker.ReportProgress(92, "Finding low-wall cover and climb links...");
+                try
+                {
+                    int ladderLinks = builder.GenerateLadderLinks(context.Ladders, token);
+                    var traversal = builder.GenerateTraversalFeatures(token);
+                    worker.ReportProgress(-1, $"Generated {traversal.CoverPoints} cover points, {traversal.ClimbLinks} climb links and {ladderLinks} ladder links");
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    e.Cancel = true;
+                    return;
+                }
+
                 // Phase 10: Save YNV files (100%)
                 if (token.IsCancellationRequested) { e.Cancel = true; return; }
                 worker.ReportProgress(95, "Saving YNV files...");
@@ -792,6 +841,7 @@ namespace CodeWalker.Project.Panels
             public required NavGenParams GenParams { get; set; }
             public required string ProjectFolder { get; set; }
             public required IReadOnlyList<Vector3> StartPoints { get; set; }
+            public required IReadOnlyList<YnvLadder> Ladders { get; set; }
         }
 
         /// <summary>

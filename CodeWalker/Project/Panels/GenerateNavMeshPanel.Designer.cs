@@ -34,6 +34,8 @@
             this.MaxTextBox = new System.Windows.Forms.TextBox();
             this.StartPointsTextBox = new System.Windows.Forms.TextBox();
             this.StartPointsLabel = new System.Windows.Forms.Label();
+            this.LadderEndpointsTextBox = new System.Windows.Forms.TextBox();
+            this.LadderEndpointsLabel = new System.Windows.Forms.Label();
             this.label1 = new System.Windows.Forms.Label();
             this.label2 = new System.Windows.Forms.Label();
             this.GenerateButton = new System.Windows.Forms.Button();
@@ -102,7 +104,7 @@
             // 
             // GenerateButton
             // 
-            this.GenerateButton.Location = new System.Drawing.Point(15, 392);
+            this.GenerateButton.Location = new System.Drawing.Point(15, 458);
             this.GenerateButton.Name = "GenerateButton";
             this.GenerateButton.Size = new System.Drawing.Size(90, 28);
             this.GenerateButton.TabIndex = 51;
@@ -122,7 +124,7 @@
             // StatusLabel
             // 
             this.StatusLabel.AutoSize = true;
-            this.StatusLabel.Location = new System.Drawing.Point(12, 432);
+            this.StatusLabel.Location = new System.Drawing.Point(12, 498);
             this.StatusLabel.Name = "StatusLabel";
             this.StatusLabel.Size = new System.Drawing.Size(95, 13);
             this.StatusLabel.TabIndex = 53;
@@ -238,7 +240,7 @@
             // 
             this.ProgressBar.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) 
             | System.Windows.Forms.AnchorStyles.Right)));
-            this.ProgressBar.Location = new System.Drawing.Point(15, 362);
+            this.ProgressBar.Location = new System.Drawing.Point(15, 428);
             this.ProgressBar.Name = "ProgressBar";
             this.ProgressBar.Size = new System.Drawing.Size(595, 23);
             this.ProgressBar.TabIndex = 60;
@@ -246,7 +248,7 @@
             // CancelButton
             // 
             this.CancelButton.Enabled = false;
-            this.CancelButton.Location = new System.Drawing.Point(111, 392);
+            this.CancelButton.Location = new System.Drawing.Point(111, 458);
             this.CancelButton.Name = "CancelButton";
             this.CancelButton.Size = new System.Drawing.Size(90, 28);
             this.CancelButton.TabIndex = 61;
@@ -295,7 +297,17 @@
             this.StartPointsTextBox.Name = "StartPointsTextBox";
             this.StartPointsTextBox.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
             this.StartPointsTextBox.Size = new System.Drawing.Size(595, 45);
-            this.ClientSize = new System.Drawing.Size(622, 472);
+            this.LadderEndpointsLabel.AutoSize = true;
+            this.LadderEndpointsLabel.Location = new System.Drawing.Point(15, 356);
+            this.LadderEndpointsLabel.Text = "Optional ladders, bottom to top (X, Y, Z, heading° -> X, Y, Z, heading°)";
+            this.LadderEndpointsTextBox.Location = new System.Drawing.Point(15, 376);
+            this.LadderEndpointsTextBox.Multiline = true;
+            this.LadderEndpointsTextBox.Name = "LadderEndpointsTextBox";
+            this.LadderEndpointsTextBox.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
+            this.LadderEndpointsTextBox.Size = new System.Drawing.Size(595, 45);
+            this.ClientSize = new System.Drawing.Size(622, 538);
+            this.Controls.Add(this.LadderEndpointsTextBox);
+            this.Controls.Add(this.LadderEndpointsLabel);
             this.Controls.Add(this.StartPointsTextBox);
             this.Controls.Add(this.StartPointsLabel);
             this.Controls.Add(this.groupBox2);
@@ -325,6 +337,8 @@
         private System.Windows.Forms.TextBox MinTextBox;
         private System.Windows.Forms.TextBox StartPointsTextBox;
         private System.Windows.Forms.Label StartPointsLabel;
+        private System.Windows.Forms.TextBox LadderEndpointsTextBox;
+        private System.Windows.Forms.Label LadderEndpointsLabel;
         private System.Windows.Forms.Label label81;
         private System.Windows.Forms.TextBox MaxTextBox;
         private System.Windows.Forms.Label label1;
