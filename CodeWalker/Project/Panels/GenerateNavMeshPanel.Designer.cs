@@ -32,6 +32,8 @@
             this.MinTextBox = new System.Windows.Forms.TextBox();
             this.label81 = new System.Windows.Forms.Label();
             this.MaxTextBox = new System.Windows.Forms.TextBox();
+            this.StartPointsTextBox = new System.Windows.Forms.TextBox();
+            this.StartPointsLabel = new System.Windows.Forms.Label();
             this.label1 = new System.Windows.Forms.Label();
             this.label2 = new System.Windows.Forms.Label();
             this.GenerateButton = new System.Windows.Forms.Button();
@@ -100,7 +102,7 @@
             // 
             // GenerateButton
             // 
-            this.GenerateButton.Location = new System.Drawing.Point(15, 340);
+            this.GenerateButton.Location = new System.Drawing.Point(15, 392);
             this.GenerateButton.Name = "GenerateButton";
             this.GenerateButton.Size = new System.Drawing.Size(90, 28);
             this.GenerateButton.TabIndex = 51;
@@ -120,7 +122,7 @@
             // StatusLabel
             // 
             this.StatusLabel.AutoSize = true;
-            this.StatusLabel.Location = new System.Drawing.Point(12, 380);
+            this.StatusLabel.Location = new System.Drawing.Point(12, 432);
             this.StatusLabel.Name = "StatusLabel";
             this.StatusLabel.Size = new System.Drawing.Size(95, 13);
             this.StatusLabel.TabIndex = 53;
@@ -236,7 +238,7 @@
             // 
             this.ProgressBar.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) 
             | System.Windows.Forms.AnchorStyles.Right)));
-            this.ProgressBar.Location = new System.Drawing.Point(15, 310);
+            this.ProgressBar.Location = new System.Drawing.Point(15, 362);
             this.ProgressBar.Name = "ProgressBar";
             this.ProgressBar.Size = new System.Drawing.Size(595, 23);
             this.ProgressBar.TabIndex = 60;
@@ -244,7 +246,7 @@
             // CancelButton
             // 
             this.CancelButton.Enabled = false;
-            this.CancelButton.Location = new System.Drawing.Point(111, 340);
+            this.CancelButton.Location = new System.Drawing.Point(111, 392);
             this.CancelButton.Name = "CancelButton";
             this.CancelButton.Size = new System.Drawing.Size(90, 28);
             this.CancelButton.TabIndex = 61;
@@ -285,7 +287,17 @@
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(622, 420);
+            this.StartPointsLabel.AutoSize = true;
+            this.StartPointsLabel.Location = new System.Drawing.Point(15, 286);
+            this.StartPointsLabel.Text = "Optional start points (X, Y, Z on separate lines)";
+            this.StartPointsTextBox.Location = new System.Drawing.Point(15, 306);
+            this.StartPointsTextBox.Multiline = true;
+            this.StartPointsTextBox.Name = "StartPointsTextBox";
+            this.StartPointsTextBox.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
+            this.StartPointsTextBox.Size = new System.Drawing.Size(595, 45);
+            this.ClientSize = new System.Drawing.Size(622, 472);
+            this.Controls.Add(this.StartPointsTextBox);
+            this.Controls.Add(this.StartPointsLabel);
             this.Controls.Add(this.groupBox2);
             this.Controls.Add(this.groupBox1);
             this.Controls.Add(this.CancelButton);
@@ -311,6 +323,8 @@
         #endregion
 
         private System.Windows.Forms.TextBox MinTextBox;
+        private System.Windows.Forms.TextBox StartPointsTextBox;
+        private System.Windows.Forms.Label StartPointsLabel;
         private System.Windows.Forms.Label label81;
         private System.Windows.Forms.TextBox MaxTextBox;
         private System.Windows.Forms.Label label1;
