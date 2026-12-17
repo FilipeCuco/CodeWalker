@@ -82,21 +82,6 @@ namespace CodeWalker.Project.Panels
                 return;
             }
 
-            var startPoints = new List<Vector3>();
-            foreach (var line in StartPointsTextBox.Lines)
-            {
-                if (string.IsNullOrWhiteSpace(line)) continue;
-                var parts = line.Split(',');
-                if (parts.Length != 3 || !TryParseFinite(parts[0], out var x) ||
-                    !TryParseFinite(parts[1], out var y) || !TryParseFinite(parts[2], out var z) ||
-                    x < min.X || x > max.X || y < min.Y || y > max.Y)
-                {
-                    UpdateStatus("Enter each start point as X, Y, Z inside the selected area.");
-                    return;
-                }
-                startPoints.Add(new Vector3(x, y, z));
-            }
-
             // Prepare generation parameters (defaults match R* fwNavGenConfig)
             var genParams = new NavGenParams
             {
@@ -113,8 +98,7 @@ namespace CodeWalker.Project.Panels
                 Min = min,
                 Max = max,
                 GenParams = genParams,
-                ProjectFolder = GetProjectFolder(),
-                StartPoints = startPoints
+                ProjectFolder = GetProjectFolder()
             };
 
             // Start generation
@@ -134,16 +118,20 @@ namespace CodeWalker.Project.Panels
             max = Vector2.Zero;
             errorMessage = string.Empty;
 
-            if (!TryParseCoordinates(MinTextBox.Text, out var first) ||
-                !TryParseCoordinates(MaxTextBox.Text, out var second))
+            // Parse min/max coordinates
+            try
+            {
+                min = FloatUtil.ParseVector2String(MinTextBox.Text);
+                max = FloatUtil.ParseVector2String(MaxTextBox.Text);
+            }
+            catch
             {
                 errorMessage = "Invalid coordinate format. Please use format: X, Y";
                 return false;
             }
 
-            min = new Vector2(Math.Min(first.X, second.X), Math.Min(first.Y, second.Y));
-            max = new Vector2(Math.Max(first.X, second.X), Math.Max(first.Y, second.Y));
-            if (min.X == max.X || min.Y == max.Y)
+            // Check if area is valid
+            if (min == max)
             {
                 errorMessage = "No valid area was specified!\nMake sure Min and Max form a box around the area you want to generate the nav meshes for.";
                 return false;
@@ -182,17 +170,6 @@ namespace CodeWalker.Project.Panels
             return true;
         }
 
-        private static bool TryParseCoordinates(string text, out Vector2 position)
-        {
-            position = Vector2.Zero;
-            var parts = text.Split(',');
-            return parts.Length == 2 && TryParseFinite(parts[0], out position.X) &&
-                TryParseFinite(parts[1], out position.Y);
-        }
-
-        private static bool TryParseFinite(string text, out float value) =>
-            FloatUtil.TryParse(text.Trim(), out value) && float.IsFinite(value);
-
         private string GetProjectFolder()
         {
             string? projectFolder = Path.GetDirectoryName(CurrentProjectFile?.Filepath);
@@ -218,7 +195,6 @@ namespace CodeWalker.Project.Panels
             var context = e.Argument as GenerationContext ?? throw new InvalidOperationException("Missing generation context.");
             var worker = sender as BackgroundWorker ?? throw new InvalidOperationException("Missing generation worker.");
             var token = cancellationTokenSource?.Token ?? throw new InvalidOperationException("Generation has not started.");
-            var builder = new YnvBuilder();
 
             try
             {
@@ -242,6 +218,8 @@ namespace CodeWalker.Project.Panels
                 context.Max = cmax;
                 worker.ReportProgress(-1, $"Snapped to grid cells: [{cmin.X:F0}, {cmin.Y:F0}] to [{cmax.X:F0}, {cmax.Y:F0}]");
 
+                // Create YnvBuilder instance
+                var builder = new YnvBuilder();
                 builder.SetGenerationParams(context.GenParams);
 
                 // Initialize log file
@@ -320,13 +298,8 @@ namespace CodeWalker.Project.Panels
                         context.Max,
                         bmin.Z,
                         bmax.Z,
-                        (status) => worker.ReportProgress(-1, status), token
+                        (status) => worker.ReportProgress(-1, status)
                     );
-                }
-                catch (OperationCanceledException) when (token.IsCancellationRequested)
-                {
-                    e.Cancel = true;
-                    return;
                 }
                 catch (Exception ex)
                 {
@@ -471,14 +444,6 @@ namespace CodeWalker.Project.Panels
                 }
                 
                 worker.ReportProgress(70, $"Colinear edge removal complete: {verticesRemoved} vertices removed");
-
-                if (context.StartPoints.Count > 0)
-                {
-                    if (token.IsCancellationRequested) { e.Cancel = true; return; }
-                    worker.ReportProgress(72, "Filtering polygons reachable from the start points...");
-                    int removed = builder.KeepReachablePolygons(polygons, context.StartPoints);
-                    worker.ReportProgress(-1, $"Removed {removed} unreachable polygons");
-                }
 
                 // Phase 7: Split polygons into grid cells (80%)
                 if (token.IsCancellationRequested) { e.Cancel = true; return; }
@@ -706,7 +671,8 @@ namespace CodeWalker.Project.Panels
                 // Ensure log file is closed even if there's an error
                 try
                 {
-                    builder.CloseLogFile();
+                    var builder = e.Argument as YnvBuilder;
+                    builder?.CloseLogFile();
                 }
                 catch { }
             }
@@ -791,7 +757,6 @@ namespace CodeWalker.Project.Panels
             public Vector2 Max { get; set; }
             public required NavGenParams GenParams { get; set; }
             public required string ProjectFolder { get; set; }
-            public required IReadOnlyList<Vector3> StartPoints { get; set; }
         }
 
         /// <summary>

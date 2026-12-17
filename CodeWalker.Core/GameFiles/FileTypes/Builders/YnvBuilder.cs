@@ -6,7 +6,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
 using CodeWalker;
 
@@ -234,10 +233,10 @@ namespace CodeWalker.Core.GameFiles.FileTypes.Builders
                 var sp2 = TryGetSplit(polysplits, se2.Poly1);
                 var sv1a = verts[split1beg];
                 var sv2a = verts[split2beg];
-                var sp1a = sp1 != null ? sp1.GetNearest(sv1a) : se1.Poly1;
-                var sp1b = sp1 != null ? sp1.GetOther(sp1a) : se1.Poly1;
-                var sp2b = sp2 != null ? sp2.GetNearest(sv2a) : se2.Poly1;
-                var sp2a = sp2 != null ? sp2.GetOther(sp2b) : se2.Poly1;
+                var sp1a = sp1?.GetNearest(sv1a);
+                var sp1b = sp1?.GetOther(sp1a);
+                var sp2b = sp2?.GetNearest(sv2a);
+                var sp2a = sp2?.GetOther(sp2b);
                 var edge1a = new YnvEdge(se1, sp1a);
                 var edge1b = new YnvEdge(se1, sp1b);
                 var edge2a = new YnvEdge(se2, sp2a);
@@ -1041,8 +1040,7 @@ namespace CodeWalker.Core.GameFiles.FileTypes.Builders
             statusCallback?.Invoke(message);
         }
 
-        public int PerformHeightSampling(Vector2 min, Vector2 max, float minZ, float maxZ,
-            Action<string>? statusCallback = null, CancellationToken cancellationToken = default)
+        public int PerformHeightSampling(Vector2 min, Vector2 max, float minZ, float maxZ, Action<string>? statusCallback = null)
         {
             Log("", statusCallback);
             Log("PHASE 2: HEIGHT SAMPLING", statusCallback);
@@ -1080,15 +1078,12 @@ namespace CodeWalker.Core.GameFiles.FileTypes.Builders
             int totalCells = gridWidth * gridHeight;
             int totalRayCasts = 0;
             int totalHits = 0;
-            const float rayOffset = 0.02f;
-            float steepnessLimit = MathF.Cos(genParams.AngleForTooSteep * MathF.PI / 180f);
 
             // Cast rays downward from each grid position
             for (int gx = 0; gx < gridWidth; gx++)
             {
                 for (int gy = 0; gy < gridHeight; gy++)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
                     // Calculate world position for this grid cell
                     float worldX = min.X + gx * samplingDensity;
                     float worldY = min.Y + gy * samplingDensity;
@@ -1115,7 +1110,7 @@ namespace CodeWalker.Core.GameFiles.FileTypes.Builders
                     while (currentZ > minZ && samplesAtThisXY < 15) // Limit to 15 samples per XY to avoid infinite loops
                     {
                         rayOrigin.Z = currentZ;
-                        float rayDistance = currentZ - minZ;
+                        float rayDistance = currentZ - minZ + 10.0f; // Add extra distance to ensure we reach minZ
 
                         totalRayCasts++;
                         var result = RayIntersect(rayOrigin, rayDirection, rayDistance);
@@ -1123,12 +1118,25 @@ namespace CodeWalker.Core.GameFiles.FileTypes.Builders
                         if (result.Hit && result.Triangle != null)
                         {
                             totalHits++;
-                            // Advance past the hit, even when it is a ceiling or other rejected surface.
-                            currentZ = Math.Min(currentZ, result.Position.Z) - rayOffset;
 
-                            if (result.Triangle.Normal.Z < steepnessLimit ||
-                                lastSampleZ - result.Position.Z < genParams.MinZDistBetweenSamples)
+                            // Filter out surfaces that are too close to previous sample (likely same surface)
+                            if (lastSampleZ != float.MaxValue && Math.Abs(result.Position.Z - lastSampleZ) < 0.1f)
+                            {
+                                currentZ = result.Position.Z - genParams.MinZDistBetweenSamples;
                                 continue;
+                            }
+
+                            // Filter out steep surfaces (likely walls, not walkable ground)
+                            var upVector = new Vector3(0, 0, 1);
+                            float normalDot = Vector3.Dot(result.Triangle.Normal, upVector);
+                            float surfaceAngle = (float)Math.Acos(Math.Clamp(normalDot, -1f, 1f)) * 180f / (float)Math.PI;
+
+                            // Skip surfaces steeper than 60 degrees (likely walls)
+                            if (surfaceAngle > 60.0f)
+                            {
+                                currentZ = result.Position.Z - genParams.MinZDistBetweenSamples;
+                                continue;
+                            }
 
                             // Check if we already have a sample at this Z level (within tolerance)
                             var existingNode = heightSampleGrid.GetNode(result.Position, genParams.MinZDistBetweenSamples, samplingDensity * 0.1f);
@@ -1179,6 +1187,8 @@ namespace CodeWalker.Core.GameFiles.FileTypes.Builders
                                 lastSampleZ = result.Position.Z;
                             }
 
+                            // Move ray down for next intersection (step by minimum Z distance)
+                            currentZ = result.Position.Z - genParams.MinZDistBetweenSamples;
                         }
                         else
                         {
@@ -1482,14 +1492,6 @@ namespace CodeWalker.Core.GameFiles.FileTypes.Builders
 
             direction.Normalize();
 
-            // Check along the pedestrian's body, including low obstacles the diagonal ray can miss.
-            if (genParams.TestClearHeight > 0.5f &&
-                (RayIntersect(from + Vector3.UnitZ * 0.25f, direction, distance).Hit ||
-                 RayIntersect(from + Vector3.UnitZ * (genParams.TestClearHeight - 0.25f), direction, distance).Hit))
-            {
-                return false;
-            }
-
             // For sloped surfaces, we need to be more lenient
             // Calculate the expected slope between the two points
             float heightDiff = Math.Abs(to.Z - from.Z);
@@ -1553,21 +1555,21 @@ namespace CodeWalker.Core.GameFiles.FileTypes.Builders
             if (nodes == null || nodes.Length < 3)
                 return false;
 
+            // Test clearance at triangle centroid
             var centroid = (nodes[0].BasePosition + nodes[1].BasePosition + nodes[2].BasePosition) / 3f;
-            const float floorOffset = 0.02f;
-            if (clearHeight <= floorOffset) return true;
 
-            bool IsClear(Vector3 point) =>
-                !RayIntersect(point + Vector3.UnitZ * floorOffset, Vector3.UnitZ, clearHeight - floorOffset).Hit;
+            // Cast ray upward from centroid to check for obstacles
+            var rayOrigin = centroid + new Vector3(0, 0, 0.1f); // Start slightly above surface
+            var rayDir = new Vector3(0, 0, 1); // Upward
+            var result = RayIntersect(rayOrigin, rayDir, clearHeight);
 
-            if (!IsClear(centroid)) return false;
-            foreach (var node in nodes)
+            // If ray hits something within the clearance height, triangle is blocked
+            if (result.Hit && result.Distance < clearHeight)
             {
-                // Inset the corner to avoid sampling outside the triangle along its border.
-                if (!IsClear(Vector3.Lerp(node.BasePosition, centroid, 0.1f))) return false;
+                return false; // Obstacle above (ceiling, overhang, etc.)
             }
 
-            return true;
+            return true; // Clear height confirmed
         }
 
         private bool IsLineFreeOfSuddenHeightChanges(Vector3 from, Vector3 to, out float maxHeightChange)
@@ -3894,64 +3896,6 @@ namespace CodeWalker.Core.GameFiles.FileTypes.Builders
             statusCallback?.Invoke($"Small patch removal complete: {removedCount} polygons removed from {regions.Count} regions");
 
             return removedCount;
-        }
-
-        public int KeepReachablePolygons(List<NavSurfacePoly> polygons, IReadOnlyList<Vector3> startPoints)
-        {
-            if (startPoints.Count == 0) return 0;
-
-            var seeds = new List<NavSurfacePoly>();
-            foreach (var point in startPoints)
-            {
-                NavSurfacePoly? nearest = null;
-                float distance = 0.75f;
-                foreach (var poly in polygons)
-                {
-                    if (poly.IsRemoved || poly.Vertices.Count < 3 ||
-                        !TryGetFloorHeight(poly.Vertices, point, out var height)) continue;
-
-                    float difference = Math.Abs(point.Z - height);
-                    if (difference > distance) continue;
-                    distance = difference;
-                    nearest = poly;
-                }
-
-                if (nearest == null)
-                    throw new InvalidOperationException($"No navmesh polygon under start point {point.X}, {point.Y}, {point.Z} within 0.75 m vertically.");
-                seeds.Add(nearest);
-            }
-
-            BuildPolygonAdjacency(polygons);
-            var reachable = new HashSet<NavSurfacePoly>();
-            var region = new List<NavSurfacePoly>();
-            foreach (var seed in seeds)
-            {
-                if (!reachable.Contains(seed)) FloodFillRegion(seed, reachable, region);
-            }
-
-            return polygons.RemoveAll(poly => !reachable.Contains(poly));
-        }
-
-        private static bool TryGetFloorHeight(List<NavGenNode> vertices, Vector3 point, out float height)
-        {
-            height = 0;
-            var origin = vertices[0].BasePosition;
-            var offset = point - origin;
-            for (int i = 1; i < vertices.Count - 1; i++)
-            {
-                var first = vertices[i].BasePosition - origin;
-                var second = vertices[i + 1].BasePosition - origin;
-                var cross = first.X * second.Y - first.Y * second.X;
-                if (Math.Abs(cross) < 1e-6f) continue;
-
-                var u = (offset.X * second.Y - offset.Y * second.X) / cross;
-                var v = (first.X * offset.Y - first.Y * offset.X) / cross;
-                if (u < -1e-5f || v < -1e-5f || u + v > 1.00001f) continue;
-
-                height = origin.Z + first.Z * u + second.Z * v;
-                return true;
-            }
-            return false;
         }
 
         private void BuildPolygonAdjacency(List<NavSurfacePoly> polygons)
