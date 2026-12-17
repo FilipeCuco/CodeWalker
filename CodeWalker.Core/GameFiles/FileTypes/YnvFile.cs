@@ -226,10 +226,7 @@ namespace CodeWalker.GameFiles
         {
             Vector3 posoffset = Nav.SectorTree?.AABBMin.XYZ() ?? Vector3.Zero;
             Vector3 aabbsize = Nav.AABBSize;
-            var aabbsizeinv = new Vector3(
-                aabbsize.X > 0 ? 1f / aabbsize.X : 0,
-                aabbsize.Y > 0 ? 1f / aabbsize.Y : 0,
-                aabbsize.Z > 0 ? 1f / aabbsize.Z : 0);
+            Vector3 aabbsizeinv = 1.0f / aabbsize;
 
             var vertlist = new List<NavMeshVertex>();
             var indslist = new List<ushort>();

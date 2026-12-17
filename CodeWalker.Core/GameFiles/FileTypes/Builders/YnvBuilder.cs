@@ -48,7 +48,6 @@ namespace CodeWalker.Core.GameFiles.FileTypes.Builders
 
         // Navmesh generation fields
         private NavOctree? collisionOctree;
-        private NavCollisionVoxels? collisionVoxels;
         private List<NavGenTri> collisionTriangles = new();
         private CPlacedNodeMultiMap? heightSampleGrid;
         private NavGenParams genParams = new();
@@ -952,7 +951,6 @@ namespace CodeWalker.Core.GameFiles.FileTypes.Builders
 
         private void BuildOctree(Vector3 min, Vector3 max)
         {
-            collisionVoxels = null;
             if (collisionTriangles.Count == 0)
             {
                 collisionOctree = null;
@@ -1559,16 +1557,8 @@ namespace CodeWalker.Core.GameFiles.FileTypes.Builders
             const float floorOffset = 0.02f;
             if (clearHeight <= floorOffset) return true;
 
-            var voxels = collisionOctree == null ? null : collisionVoxels ??= new NavCollisionVoxels(collisionOctree);
-            bool IsClear(Vector3 point)
-            {
-                if (RayIntersect(point + Vector3.UnitZ * floorOffset, Vector3.UnitZ, clearHeight - floorOffset).Hit)
-                    return false;
-
-                return voxels == null || clearHeight <= 0.2f || voxels.IsClear(
-                    point + new Vector3(-0.15f, -0.15f, 0.2f),
-                    point + new Vector3(0.15f, 0.15f, clearHeight));
-            }
+            bool IsClear(Vector3 point) =>
+                !RayIntersect(point + Vector3.UnitZ * floorOffset, Vector3.UnitZ, clearHeight - floorOffset).Hit;
 
             if (!IsClear(centroid)) return false;
             foreach (var node in nodes)
@@ -4342,7 +4332,7 @@ namespace CodeWalker.Core.GameFiles.FileTypes.Builders
 
             foreach (var poly in polygons)
             {
-                if (poly.IsRemoved || poly.Vertices == null || poly.Vertices.Count is < 3 or > 8)
+                if (poly.IsRemoved || poly.Vertices == null || poly.Vertices.Count < 3)
                     continue;
 
                 // Convert to YnvPoly
@@ -4398,44 +4388,6 @@ namespace CodeWalker.Core.GameFiles.FileTypes.Builders
             FinalizeYnvs(YnvFiles, false);
 
             return YnvFiles;
-        }
-
-        public (int CoverPoints, int ClimbLinks) GenerateTraversalFeatures(CancellationToken cancellationToken = default)
-        {
-            if (collisionOctree == null || genParams.TestClearHeight < 1f || YnvFiles == null) return (0, 0);
-
-            var analysis = new YnvTraversalAnalysis(collisionOctree,
-                collisionVoxels ??= new NavCollisionVoxels(collisionOctree), genParams.TestClearHeight);
-            int coverPoints = 0;
-            int climbLinks = 0;
-            foreach (var file in YnvFiles)
-            {
-                var result = analysis.Generate(file, cancellationToken);
-                coverPoints += result.CoverPoints;
-                climbLinks += result.ClimbLinks;
-                file.UpdateContentFlags(false);
-            }
-            return (coverPoints, climbLinks);
-        }
-
-        public int GenerateLadderLinks(IReadOnlyList<YnvLadder> ladders, CancellationToken cancellationToken = default)
-        {
-            int links = 0;
-            foreach (var ladder in ladders)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var cell = NavGrid?.GetCell(ladder.Bottom);
-                if (cell?.Ynv is not { } file || cell != NavGrid?.GetCell(ladder.Top))
-                    throw new InvalidOperationException($"Ladder at {ladder.Bottom} must have both ends in the same generated tile.");
-
-                int previous = file.Portals.Count;
-                if (!YnvTraversalAnalysis.AddLadder(file, ladder))
-                    throw new InvalidOperationException($"Ladder at {ladder.Bottom} needs valid bottom and top pedestrian polygons within 0.5 m of both endpoints.");
-
-                links += file.Portals.Count - previous;
-                file.UpdateContentFlags(false);
-            }
-            return links;
         }
 
         // ==========================================
